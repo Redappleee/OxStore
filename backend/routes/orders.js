@@ -3,6 +3,7 @@ const mongoose = require('mongoose');
 const Order = require('../models/Order');
 const Cart = require('../models/Cart');
 const Product = require('../models/Product');
+const Coupon = require('../models/Coupon');
 const { protect } = require('../middleware/auth');
 
 router.get('/', protect, async (req, res) => {
@@ -27,7 +28,7 @@ router.post('/', protect, async (req, res) => {
           const rawId = i.product?._id || i.product || i.id;
           const pId = rawId ? rawId.toString() : null;
           const product = pId ? productMap.get(pId) : null;
-          return product ? { product, quantity: i.quantity || 1, size: i.size, color: i.color } : null;
+          return product ? { product, quantity: i.quantity ?? 1, size: i.size, color: i.color } : null;
         }).filter(Boolean);
       }
     }
@@ -46,35 +47,56 @@ router.post('/', protect, async (req, res) => {
       color: i.color
     }));
 
+    if (items.some(item => !Number.isSafeInteger(item.quantity) || item.quantity < 1)) {
+      return res.status(400).json({message:'Quantities must be positive whole numbers'});
+    }
+    const order = await mongoose.connection.transaction(async session => {
     for (const item of items) {
       const result = await Product.updateOne(
         { _id: item.product, stock: { $gte: item.quantity } },
-        { $inc: { stock: -item.quantity } }
+        { $inc: { stock: -item.quantity } }, {session}
       );
       if (!result.modifiedCount) {
-        return res.status(409).json({ message: `${item.name} is no longer in stock` });
+        throw Object.assign(new Error('Insufficient stock'), {status:409});
       }
     }
 
-    const amount = items.reduce((n, i) => n + i.price * i.quantity, 0);
-    const order = await Order.create({
+    const subtotal = items.reduce((n, i) => n + Math.round(i.price * 100) * i.quantity, 0) / 100;
+    let amount = subtotal;
+    if (req.body.couponCode) {
+      const coupon = await Coupon.findOneAndUpdate({
+        code:String(req.body.couponCode).trim().toUpperCase(),isActive:true,minOrderAmount:{$lte:subtotal},
+        $or:[{expiresAt:null},{expiresAt:{$gt:new Date()}}],$expr:{$lt:['$usedCount','$usageLimit']}
+      },{$inc:{usedCount:1}},{session});
+      if (!coupon) throw Object.assign(new Error('Coupon unavailable'),{status:400});
+      const discount = coupon.discountType === 'percentage'
+        ? Math.min(subtotal * coupon.discountValue / 100, coupon.maxDiscount || Infinity)
+        : coupon.discountValue;
+      amount = Math.max(0,subtotal - Math.round(Math.min(subtotal,discount)));
+    }
+    if (amount < 1 || (req.body.expectedAmount !== undefined && Math.round(req.body.expectedAmount*100)!==Math.round(amount*100))) {
+      throw Object.assign(new Error('Review your payment total'),{status:400});
+    }
+    const [created] = await Order.create([{
       user: req.user.id,
       items,
       amount,
       currency: 'inr',
       shippingAddress: req.body.shippingAddress,
       timeline: [{ status: 'processing', note: 'Order created' }]
-    });
+    }], {session});
 
     if (cart) {
-      cart.items = [];
-      await cart.save();
+      const cleared = await Cart.updateOne({_id:cart.id,__v:cart.__v},{ $set:{items:[]}, $inc:{__v:1} },{session});
+      if (!cleared.modifiedCount) throw Object.assign(new Error('Cart changed'), {status:409});
     }
 
+    return created;
+    });
     res.status(201).json({ order });
   } catch (err) {
     console.error('Order creation error:', err);
-    res.status(500).json({ message: err.message || 'Could not process order' });
+    res.status(err.status || 500).json({ message: err.status === 400 ? err.message : err.status === 409 ? 'Stock or cart changed. Refresh your bag.' : 'Could not process order' });
   }
 });
 

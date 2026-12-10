@@ -1,11 +1,10 @@
 import axios from 'axios';
 const api=axios.create({baseURL:process.env.REACT_APP_API_URL||'http://localhost:5001/api',withCredentials:true});
-let accessToken=localStorage.getItem('oxstore_access_token')||null,refreshing=null;
+localStorage.removeItem('oxstore_access_token');
+let accessToken=null,refreshing=null;
 
 export const setAccessToken=t=>{
   accessToken=t;
-  if(t){ localStorage.setItem('oxstore_access_token',t); }
-  else { localStorage.removeItem('oxstore_access_token'); }
 };
 
 export const setUserSession=(u)=>{

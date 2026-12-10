@@ -5,16 +5,39 @@ import api from '../api';
 import { useNavigate } from 'react-router-dom';
 import { inr } from '../fmt';
 
-const loadRazorpay = () => new Promise((resolve, reject) => {
-  if (window.Razorpay) return resolve();
+const loadScript = (src, isReady, errorMessage) => new Promise((resolve, reject) => {
+  if (isReady()) return resolve();
+  const existing = document.querySelector(`script[src="${src}"]`);
+  if (existing) {
+    existing.addEventListener('load', () => resolve(), { once: true });
+    existing.addEventListener('error', () => reject(new Error(errorMessage)), { once: true });
+    return;
+  }
   const script = document.createElement('script');
-  script.src = 'https://checkout.razorpay.com/v1/checkout.js';
+  script.src = src;
   script.onload = resolve;
-  script.onerror = () => reject(new Error('Razorpay checkout could not be loaded'));
+  script.onerror = () => reject(new Error(errorMessage));
   document.body.appendChild(script);
 });
 
-export default function Checkout(){
+const loadRazorpay = () => loadScript(
+  'https://checkout.razorpay.com/v1/checkout.js',
+  () => Boolean(window.Razorpay),
+  'Razorpay checkout could not be loaded'
+);
+
+const loadNextPay = (baseUrl = 'https://nextpay-theta.vercel.app') => {
+  const origin = baseUrl.replace(/\/+$/, '');
+  return loadScript(
+    `${origin}/sdk/checkout.js`,
+    () => Boolean(window.NextPay),
+    'NextPay checkout could not be loaded'
+  );
+};
+
+const PROVIDER_LABELS = { stripe: 'Stripe', razorpay: 'Razorpay', nextpay: 'NextPay' };
+
+export default function Checkout({ user }){
   const stripe = useStripe();
   const elements = useElements();
   const { cart, load } = useCart();
@@ -83,6 +106,7 @@ export default function Checkout(){
       const { data: { order } } = await api.post('/orders', {
         shippingAddress: address,
         couponCode: appliedCoupon?.code,
+        expectedAmount: finalTotal,
         items: payloadItems
       });
       
@@ -96,10 +120,51 @@ export default function Checkout(){
         return;
       }
       
+      if (method === 'nextpay') {
+        const { data } = await api.post('/payments/nextpay/order', { orderId: order._id });
+        const nextpayBaseUrl = data.baseUrl || process.env.REACT_APP_NEXTPAY_URL || 'https://nextpay-theta.vercel.app';
+        await loadNextPay(nextpayBaseUrl);
+        if (!window.NextPay) throw new Error('NextPay SDK could not be initialized');
+
+        const nextpay = new window.NextPay({
+          key: data.publicKey,
+          order_id: data.gatewayOrder.id,
+          session_token: data.sessionToken,
+          origin: nextpayBaseUrl,
+          name: 'OxStore',
+          description: `Order ${order._id.slice(-7).toUpperCase()}`,
+          prefill: {
+            name: address.name,
+            ...(user?.email ? { email: user.email } : {})
+          },
+          handler: async (response) => {
+            try {
+              await api.post('/payments/nextpay/verify', { orderId: order._id, ...response });
+              await complete();
+            } catch (error) {
+              setMessage(error.response?.data?.message || 'NextPay payment verification failed');
+            }
+          },
+          onFailure: (err) => {
+            setMessage(err?.reason || 'NextPay payment was not completed');
+          },
+          onPending: () => {
+            setMessage('NextPay payment is pending confirmation. Check your orders before retrying.');
+          },
+          modal: {
+            ondismiss: () => {
+              setMessage('NextPay checkout was closed before completing payment.');
+            }
+          }
+        });
+        nextpay.open();
+        return;
+      }
+
       await loadRazorpay();
       const { data } = await api.post('/payments/razorpay/order', { orderId: order._id });
       const checkout = new window.Razorpay({
-        key: process.env.REACT_APP_RAZORPAY_KEY_ID || data.keyId,
+        key: data.keyId,
         amount: data.gatewayOrder.amount,
         currency: data.gatewayOrder.currency,
         name: 'OxStore',
@@ -168,11 +233,22 @@ export default function Checkout(){
           <div className="payment-options">
             <button type="button" className={method === 'stripe' ? 'selected' : ''} onClick={() => setMethod('stripe')}>Card / Stripe</button>
             <button type="button" className={method === 'razorpay' ? 'selected' : ''} onClick={() => setMethod('razorpay')}>UPI / Razorpay</button>
+            <button type="button" className={method === 'nextpay' ? 'selected' : ''} onClick={() => setMethod('nextpay')}>NextPay</button>
           </div>
 
           {method === 'stripe' ? (
             <div className="card-element">
               <CardElement options={{ style: { base: { fontSize: '16px', color: '#181614', '::placeholder': { color: '#958f88' } } } }} />
+            </div>
+          ) : method === 'nextpay' ? (
+            <div className="gateway-note" style={{ padding: 16, background: '#f7f5f1', border: '1px solid var(--line)', margin: '14px 0' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
+                <span style={{ fontWeight: 600, fontSize: 13, color: 'var(--ink)' }}>NextPay Sandbox Checkout</span>
+                <span style={{ fontSize: 10, fontFamily: 'DM Mono, monospace', background: '#171513', color: '#fff', padding: '2px 6px', borderRadius: 2 }}>INSTANT</span>
+              </div>
+              <p style={{ margin: 0, fontSize: 12, color: 'var(--muted)', lineHeight: 1.5 }}>
+                NextPay will open a secure modal popup supporting <strong>UPI QR</strong>, UPI ID, Cards (OTP), Netbanking, Wallets, EMI &amp; Pay Later.
+              </p>
             </div>
           ) : (
             <div className="gateway-note" style={{ padding: 16, background: '#f7f5f1', border: '1px solid var(--line)', margin: '14px 0' }}>
@@ -227,9 +303,9 @@ export default function Checkout(){
           </div>
 
           <button className="button wide" disabled={method === 'stripe' && !stripe}>
-            Pay {inr(finalTotal)} with {method === 'stripe' ? 'Stripe' : 'Razorpay'}
+            Pay {inr(finalTotal)} with {PROVIDER_LABELS[method]}
           </button>
-          <small>Payments are encrypted and processed by {method === 'stripe' ? 'Stripe' : 'Razorpay'}.</small>
+          <small>Payments are encrypted and processed by {PROVIDER_LABELS[method]}.</small>
           {message && <p>{message}</p>}
         </div>
       </form>

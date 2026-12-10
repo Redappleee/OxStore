@@ -1,0 +1,30 @@
+.premium-card { perspective: 850px; }
+.premium-card-surface {
+  position: relative;
+  height: 100%;
+  border: 1px solid #dedad3;
+  background: #fcfaf6;
+}
+.premium-card-image {
+  position: relative;
+  aspect-ratio: .78;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  background: #e8e3d8;
+  color: #666b53;
+}
+.premium-card .premium-card-image img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; aspect-ratio: auto; object-fit: cover; }
+.premium-card-image span { font: 500 clamp(30px,5vw,72px) 'Playfair Display', Georgia, serif; letter-spacing: -.1em; }
+.premium-card .card-copy { padding: 14px clamp(10px, 1.3vw, 20px) 17px; }
+.premium-card .heart { min-width: 40px; min-height: 40px; background: #fff; color: #26291f; }
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .premium-card-surface { transition: transform .38s ease, box-shadow .38s ease; }
+  .premium-card:hover .premium-card-surface {
+    transform: rotateX(var(--card-tilt-x, 0deg)) rotateY(var(--card-tilt-y, 0deg)) translateZ(8px);
+    transition-duration: .14s;
+    box-shadow: 0 12px 26px #27291e22;
+  }
+  .premium-card img { transition: transform .55s cubic-bezier(.2,.8,.25,1); }
+  .premium-card:hover img { transform: scale(1.045); }
+}

@@ -1,0 +1,123 @@
+.editorial-home {
+  --hero-ink: #26291f;
+  --hero-paper: #ebe6d8;
+}
+.editorial-hero {
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, .93fr);
+  align-items: center;
+  gap: clamp(24px, 5vw, 88px);
+  padding: clamp(42px, 7vw, 110px) max(6vw, calc((100vw - 1440px) / 2));
+  color: var(--hero-ink);
+  background: radial-gradient(ellipse at 78% 24%, #f8f4e9, transparent 58%), var(--hero-paper);
+}
+.editorial-kicker {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font: 12px 'DM Mono', monospace;
+  letter-spacing: .16em;
+  text-transform: uppercase;
+}
+.editorial-kicker::before { content: ''; width: 32px; height: 1px; background: currentColor; }
+.editorial-copy h1 {
+  margin: .22em 0 .34em;
+  font: 500 clamp(48px, 6.9vw, 110px)/.95 'Playfair Display', Georgia, serif;
+  letter-spacing: -.065em;
+}
+.editorial-copy h1 em { display: block; color: #4e5840; }
+.editorial-cta {
+  display: inline-flex;
+  min-height: 52px;
+  padding: 12px 20px;
+  gap: 28px;
+  align-items: center;
+  background: var(--hero-ink);
+  color: #fff;
+  transition: background .2s ease, box-shadow .25s ease;
+}
+.editorial-cta:hover { background: #48523c; box-shadow: 0 8px 20px #252b2038; }
+.editorial-cta span { transition: transform .25s ease; }
+.editorial-cta:hover span { transform: translate(3px, -3px); }
+.editorial-stage { perspective: 1100px; padding: 12px 16px 15px 2px; }
+.editorial-poster {
+  position: relative;
+  isolation: isolate;
+  aspect-ratio: 1 / 1.08;
+  max-height: 620px;
+  transform: rotateY(-7deg) rotateX(3deg);
+  transform-style: preserve-3d;
+  transition: transform .65s cubic-bezier(.2,.8,.25,1);
+}
+.editorial-poster::before {
+  content: '';
+  position: absolute;
+  inset: 18px -15px -15px 18px;
+  border: 1px solid #555b46;
+  transform: translateZ(-20px);
+}
+.editorial-photo {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: #53604b;
+  box-shadow: 8px 18px 35px #35382230;
+}
+.editorial-photo img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 52% center; }
+.editorial-mark {
+  position: absolute;
+  right: 5%;
+  bottom: 5%;
+  color: #fff;
+  font: 500 clamp(35px, 6vw, 108px)/.9 'Playfair Display', Georgia, serif;
+  letter-spacing: -.1em;
+  text-shadow: 0 3px 14px #0008;
+  transform: translateZ(22px);
+}
+.collection-links {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0;
+  align-items: stretch;
+  border-block: 1px solid var(--line);
+  padding-inline: 6vw;
+}
+.collection-links a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 62px;
+  padding: 10px clamp(10px, 3vw, 44px);
+  font: 500 clamp(15px, 2vw, 24px) 'Playfair Display', Georgia, serif;
+  transition: background .2s ease;
+}
+.collection-links a + a { border-left: 1px solid var(--line); }
+.collection-links a:hover { background: #ebe6d8; }
+.collection-links a span { font: .75em 'DM Sans', sans-serif; }
+.storefront .section-title { align-items: center; border-bottom: 1px solid var(--line); padding-bottom: 1rem; }
+.storefront .section-title h2 { font-size: clamp(30px,4vw,54px); }
+.catalog-status { padding: 3rem 1rem; background: #edeae3; text-align: center; }
+:where(a,button,input,select,textarea):focus-visible { outline: 3px solid #a75b20; outline-offset: 3px; }
+@media (hover: hover) and (pointer: fine) {
+  .editorial-stage:hover .editorial-poster { transform: rotateY(0deg) rotateX(0deg) translateZ(12px); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .editorial-copy > *, .editorial-stage { animation: editorial-enter .65s both cubic-bezier(.2,.8,.25,1); }
+  .editorial-copy h1 { animation-delay: 80ms; }
+  .editorial-copy .editorial-cta { animation-delay: 160ms; }
+  .editorial-stage { animation-delay: 110ms; }
+}
+@keyframes editorial-enter {
+  from { opacity: 0; translate: 0 16px; }
+  to { opacity: 1; translate: 0 0; }
+}
+@media (max-width: 700px) {
+  .editorial-hero { grid-template-columns: 1fr; gap: 28px; padding: 40px 6vw 32px; }
+  .editorial-copy h1 { font-size: clamp(45px, 10vw, 74px); }
+  .editorial-poster { aspect-ratio: 4 / 3; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .editorial-home *, .editorial-home *::before { transition: none; }
+  .editorial-home .editorial-stage .editorial-poster, .editorial-home .editorial-cta:hover span { transform: none; }
+}
